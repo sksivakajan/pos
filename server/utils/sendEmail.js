@@ -12,11 +12,18 @@ const createTransporter = () => {
   });
 };
 
+const isEmailConfigured = () => (
+  process.env.EMAIL_USER
+  && process.env.EMAIL_USER !== 'yourname@gmail.com'
+  && process.env.EMAIL_PASS
+  && process.env.EMAIL_PASS !== 'your_app_password'
+);
+
 const sendEmail = async ({ to, subject, html, text }) => {
   try {
-    if (!process.env.EMAIL_USER || process.env.EMAIL_USER === 'yourname@gmail.com') {
+    if (!isEmailConfigured()) {
       console.log('Email not configured, skipping send');
-      return null;
+      return { ok: false, error: 'Email is not configured' };
     }
 
     const transporter = createTransporter();
@@ -27,10 +34,10 @@ const sendEmail = async ({ to, subject, html, text }) => {
       html,
       text,
     });
-    return info;
+    return { ok: true, messageId: info.messageId };
   } catch (error) {
     console.error('Email send error:', error.message);
-    return null;
+    return { ok: false, error: error.message };
   }
 };
 

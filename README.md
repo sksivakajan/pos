@@ -88,8 +88,13 @@ http://localhost:5173
 ## Twilio WhatsApp Sandbox Setup
 
 1. Go to Twilio Console → Messaging → Try it out → Send a WhatsApp message
-2. Send "join \<sandbox-keyword\>" to +1 415 523 8886 from your WhatsApp
+2. From your phone, send `join <sandbox-keyword>` to **+1 415 523 8886** on WhatsApp
 3. Update `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `OWNER_WHATSAPP` in server/.env
+4. Set `OWNER_WHATSAPP=whatsapp:+94771234567` (your phone in international format)
+5. Customer phones are auto-converted (`077...` → `+9477...`) when sending receipts
+6. Set **Owner WhatsApp** in Admin → Settings (or `OWNER_WHATSAPP` in `.env`)
+7. **Twilio sandbox:** Send `join <keyword>` to **+1 415 523 8886** from the **same phone** listed in Admin → Settings → Owner WhatsApp (must match exactly)
+8. If messages fail with error 63015, the join phone and Owner WhatsApp phone are different — update Settings to the phone that sent `join`
 
 ## Keyboard Shortcuts (POS)
 

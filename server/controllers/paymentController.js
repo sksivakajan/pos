@@ -10,6 +10,7 @@ const { buildCheckoutFormFields, getCheckoutAction } = require('../utils/payhere
 const { createPayHereCheckoutSession } = require('../utils/payhereCheckout');
 const { getCachedGatewayStatus } = require('../utils/payhereGatewayStatus');
 const { calculateSaleTotals } = require('./saleController');
+const { sendCustomerReceipt } = require('../utils/sendWhatsApp');
 
 const finalizePayHereSale = async (sale) => {
   if (sale.paymentStatus === 'paid') return sale;
@@ -58,6 +59,19 @@ const finalizePayHereSale = async (sale) => {
     throw err;
   } finally {
     session.endSession();
+  }
+
+  const settings = await Settings.findOne();
+  const completedSale = await Sale.findById(sale._id).populate('customer', 'name phone');
+  if (completedSale?.customer?.phone) {
+    sendCustomerReceipt(completedSale.customer.phone, {
+      shopName: settings?.shopName || 'ShopLK Supermarket',
+      receiptNumber: completedSale.receiptNumber,
+      date: new Date().toLocaleString('en-LK'),
+      itemCount: completedSale.items.length,
+      total: completedSale.totalAmount,
+      method: 'payhere',
+    });
   }
 
   return sale;

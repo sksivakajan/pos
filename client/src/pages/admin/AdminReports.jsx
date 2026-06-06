@@ -36,8 +36,28 @@ const AdminReports = () => {
   };
 
   const handleSendDailySummary = async () => {
-    await api.get('/reports/daily-summary');
-    toast.success('Daily summary sent via WhatsApp & email');
+    try {
+      const { data } = await api.get('/reports/daily-summary');
+      const { whatsapp, email } = data.delivery || {};
+
+      if (whatsapp?.ok) {
+        toast.success(whatsapp.note || 'Daily summary sent via WhatsApp', { duration: 6000 });
+      } else if (whatsapp?.error) {
+        toast.error(`WhatsApp failed: ${whatsapp.error}`, { duration: 6000 });
+      }
+
+      if (email?.ok) {
+        toast.success('Daily summary sent via email');
+      } else if (email?.error && email.error !== 'Email is not configured') {
+        toast.error(`Email failed: ${email.error}`);
+      }
+
+      if (!whatsapp?.ok && !email?.ok) {
+        toast.error('Could not send daily summary. Check Twilio sandbox & email settings.');
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to send daily summary');
+    }
   };
 
   return (

@@ -73,7 +73,7 @@ const CartPanel = ({
       </div>
 
       {/* Checkout footer */}
-      <div className="border-t border-pos-border bg-pos-bg/80 p-4 space-y-3">
+      <div className="border-t border-pos-border bg-pos-bg/80 p-4 space-y-3 overflow-visible shrink-0">
         <CustomerSelect customer={customer} onSelect={onSetCustomer} />
         <CouponInput onApply={onApplyCoupon} onClear={onClearCoupon} coupon={coupon} />
         <DiscountInput discountType={discountType} discountValue={discountValue} onChange={onSetDiscount} />

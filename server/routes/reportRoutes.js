@@ -7,6 +7,7 @@ const {
   getCashierReport,
   getShiftReport,
   sendDailySummaryReport,
+  getWhatsAppSandboxStatus,
   getSettings,
   updateSettings,
 } = require('../controllers/reportController');
@@ -23,6 +24,7 @@ router.get('/stock', protect, managerOrAdmin, getStockReport);
 router.get('/cashiers', protect, managerOrAdmin, getCashierReport);
 router.get('/shift/:id', protect, managerOrAdmin, getShiftReport);
 router.get('/daily-summary', protect, adminOnly, sendDailySummaryReport);
+router.get('/whatsapp-sandbox', protect, adminOnly, getWhatsAppSandboxStatus);
 router.get('/settings', protect, getSettings);
 router.put('/settings', protect, adminOnly, updateSettings);
 

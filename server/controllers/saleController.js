@@ -10,6 +10,11 @@ const generateReceiptNumber = require('../utils/generateReceiptNumber');
 const { checkLowStock } = require('./productController');
 const { sendCustomerReceipt } = require('../utils/sendWhatsApp');
 
+const notifyCustomerReceipt = (customer, saleData) => {
+  if (!customer?.phone) return;
+  sendCustomerReceipt(customer.phone, saleData);
+};
+
 const getSettings = async () => {
   let settings = await Settings.findOne();
   if (!settings) {
@@ -249,7 +254,7 @@ const createSale = async (req, res) => {
     await session.commitTransaction();
 
     if (totals.customer?.phone) {
-      sendCustomerReceipt(`whatsapp:${totals.customer.phone}`, {
+      notifyCustomerReceipt(totals.customer, {
         shopName: totals.settings.shopName,
         receiptNumber,
         date: new Date().toLocaleString('en-LK'),

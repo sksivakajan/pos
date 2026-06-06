@@ -4,7 +4,8 @@ const Shift = require('../models/Shift');
 const User = require('../models/User');
 const Settings = require('../models/Settings');
 const sendEmail = require('../utils/sendEmail');
-const { sendDailySummary } = require('../utils/sendWhatsApp');
+const { sendDailySummary, getSandboxJoinedPhones } = require('../utils/sendWhatsApp');
+const { normalizePhoneE164 } = require('../utils/phoneFormat');
 
 const getDateRange = (startDate, endDate) => {
   const start = startDate ? new Date(startDate) : new Date();
@@ -258,7 +259,7 @@ const sendDailySummaryReport = async (req, res) => {
     const settings = await Settings.findOne();
     const date = today.toISOString().slice(0, 10);
 
-    await sendDailySummary({
+    const whatsappResult = await sendDailySummary({
       date,
       totalSales,
       count: sales.length,
@@ -268,8 +269,9 @@ const sendDailySummaryReport = async (req, res) => {
       lowStockCount,
     });
 
+    let emailResult = { ok: false, error: 'No owner email configured' };
     if (settings?.ownerEmail || process.env.OWNER_EMAIL) {
-      await sendEmail({
+      emailResult = await sendEmail({
         to: settings?.ownerEmail || process.env.OWNER_EMAIL,
         subject: `Daily Sales Report - ${date}`,
         html: `<h2>Daily Sales Report</h2>
@@ -283,7 +285,15 @@ const sendDailySummaryReport = async (req, res) => {
       });
     }
 
-    res.json({ message: 'Daily summary sent', totalSales, count: sales.length });
+    res.json({
+      message: 'Daily summary processed',
+      totalSales,
+      count: sales.length,
+      delivery: {
+        whatsapp: whatsappResult,
+        email: emailResult,
+      },
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -301,13 +311,45 @@ const getSettings = async (req, res) => {
   }
 };
 
+const getWhatsAppSandboxStatus = async (req, res) => {
+  try {
+    const settings = await Settings.findOne();
+    const configured = settings?.ownerWhatsApp || process.env.OWNER_WHATSAPP || '';
+    const configuredNormalized = normalizePhoneE164(String(configured).replace(/^whatsapp:/i, ''));
+    const joinedPhones = await getSandboxJoinedPhones();
+    const joinedNormalized = joinedPhones.map((p) => normalizePhoneE164(p));
+    const matches = configuredNormalized && joinedNormalized.includes(configuredNormalized);
+
+    res.json({
+      configuredPhone: configuredNormalized || null,
+      joinedPhones: joinedNormalized,
+      ready: matches && joinedNormalized.length > 0,
+      hint: !matches && joinedNormalized.length > 0
+        ? `Update Owner WhatsApp to ${joinedNormalized[0]} — that is the phone that joined the Twilio sandbox.`
+        : joinedNormalized.length === 0
+          ? 'No phone has joined the sandbox yet. Send join <code> to +1 415 523 8886 on WhatsApp.'
+          : null,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 const updateSettings = async (req, res) => {
   try {
+    const updates = { ...req.body };
+    if (updates.ownerWhatsApp) {
+      const normalized = normalizePhoneE164(
+        String(updates.ownerWhatsApp).replace(/^whatsapp:/i, '')
+      );
+      updates.ownerWhatsApp = normalized || updates.ownerWhatsApp;
+    }
+
     let settings = await Settings.findOne();
     if (!settings) {
-      settings = await Settings.create(req.body);
+      settings = await Settings.create(updates);
     } else {
-      Object.assign(settings, req.body);
+      Object.assign(settings, updates);
       await settings.save();
     }
     res.json(settings);
@@ -324,6 +366,7 @@ module.exports = {
   getCashierReport,
   getShiftReport,
   sendDailySummaryReport,
+  getWhatsAppSandboxStatus,
   getSettings,
   updateSettings,
 };

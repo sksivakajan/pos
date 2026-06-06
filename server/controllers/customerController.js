@@ -1,5 +1,6 @@
 const Customer = require('../models/Customer');
 const Sale = require('../models/Sale');
+const { normalizePhoneE164 } = require('../utils/phoneFormat');
 
 const getCustomers = async (req, res) => {
   try {
@@ -7,10 +8,22 @@ const getCustomers = async (req, res) => {
     const query = {};
 
     if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
-      ];
+      const trimmed = String(search).trim();
+      const digits = trimmed.replace(/\D/g, '');
+      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const conditions = [{ name: { $regex: escaped, $options: 'i' } }];
+
+      if (digits.length >= 3) {
+        conditions.push({ phone: { $regex: digits } });
+      }
+      if (digits.length >= 9) {
+        conditions.push({ phone: { $regex: `${digits.slice(-9)}$` } });
+      }
+      if (!digits.length) {
+        conditions.push({ phone: { $regex: escaped, $options: 'i' } });
+      }
+
+      query.$or = conditions;
     }
 
     const skip = (Number(page) - 1) * Number(limit);
@@ -43,13 +56,47 @@ const getCustomer = async (req, res) => {
   }
 };
 
+const findCustomerByPhone = async (phoneInput) => {
+  const normalized = normalizePhoneE164(phoneInput);
+  if (!normalized) return null;
+
+  const suffix = normalized.replace(/\D/g, '').slice(-9);
+  return Customer.findOne({
+    $or: [
+      { phone: normalized },
+      { phone: phoneInput },
+      { phone: { $regex: `${suffix}$` } },
+    ],
+  });
+};
+
 const createCustomer = async (req, res) => {
   try {
-    const customer = await Customer.create(req.body);
+    const phone = normalizePhoneE164(req.body.phone);
+    if (!phone) {
+      return res.status(400).json({ message: 'Valid phone number is required' });
+    }
+
+    const existing = await findCustomerByPhone(req.body.phone);
+    if (existing) {
+      return res.status(400).json({
+        message: 'Phone number already registered',
+        customer: existing,
+      });
+    }
+
+    const customer = await Customer.create({
+      ...req.body,
+      phone,
+    });
     res.status(201).json(customer);
   } catch (error) {
     if (error.code === 11000) {
-      return res.status(400).json({ message: 'Phone number already registered' });
+      const existing = await findCustomerByPhone(req.body.phone);
+      return res.status(400).json({
+        message: 'Phone number already registered',
+        customer: existing || undefined,
+      });
     }
     res.status(500).json({ message: error.message });
   }
@@ -57,7 +104,20 @@ const createCustomer = async (req, res) => {
 
 const updateCustomer = async (req, res) => {
   try {
-    const customer = await Customer.findByIdAndUpdate(req.params.id, req.body, {
+    const updates = { ...req.body };
+    if (updates.phone) {
+      updates.phone = normalizePhoneE164(updates.phone);
+      if (!updates.phone) {
+        return res.status(400).json({ message: 'Valid phone number is required' });
+      }
+
+      const existing = await findCustomerByPhone(updates.phone);
+      if (existing && existing._id.toString() !== req.params.id) {
+        return res.status(400).json({ message: 'Phone number already registered' });
+      }
+    }
+
+    const customer = await Customer.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     });
@@ -108,6 +168,27 @@ const addStoreCredit = async (req, res) => {
   }
 };
 
+const deleteCustomer = async (req, res) => {
+  try {
+    const customer = await Customer.findById(req.params.id);
+    if (!customer) {
+      return res.status(404).json({ message: 'Customer not found' });
+    }
+
+    const salesCount = await Sale.countDocuments({ customer: customer._id });
+    if (salesCount > 0) {
+      return res.status(400).json({
+        message: `Cannot delete — customer has ${salesCount} sale(s). Edit instead.`,
+      });
+    }
+
+    await Customer.findByIdAndDelete(req.params.id);
+    res.json({ message: 'Customer deleted' });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   getCustomers,
   getCustomer,
@@ -115,4 +196,5 @@ module.exports = {
   updateCustomer,
   updateLoyaltyPoints,
   addStoreCredit,
+  deleteCustomer,
 };

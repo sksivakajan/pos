@@ -6,9 +6,11 @@ import toast from 'react-hot-toast';
 const AdminSettings = () => {
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [waStatus, setWaStatus] = useState(null);
 
   useEffect(() => {
     api.get('/reports/settings').then(({ data }) => setSettings(data));
+    api.get('/reports/whatsapp-sandbox').then(({ data }) => setWaStatus(data)).catch(() => {});
   }, []);
 
   const handleSubmit = async (e) => {
@@ -33,7 +35,7 @@ const AdminSettings = () => {
     { key: 'phone', label: 'Phone' },
     { key: 'receiptFooter', label: 'Receipt Footer Message' },
     { key: 'ownerEmail', label: 'Owner Email' },
-    { key: 'ownerWhatsApp', label: 'Owner WhatsApp (whatsapp:+94...)' },
+    { key: 'ownerWhatsApp', label: 'Owner WhatsApp (07... or +9477...)' },
   ];
 
   const numberFields = [
@@ -47,6 +49,16 @@ const AdminSettings = () => {
   return (
     <AdminLayout>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Settings</h1>
+
+      {waStatus && !waStatus.ready && waStatus.hint && (
+        <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-xl text-sm text-amber-900">
+          <strong>WhatsApp sandbox:</strong> {waStatus.hint}
+          {waStatus.joinedPhones?.length > 0 && (
+            <span> Joined phone: <strong>{waStatus.joinedPhones[0]}</strong></span>
+          )}
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow-sm border p-6 max-w-2xl space-y-4">
         {fields.map(({ key, label }) => (
           <div key={key}>
